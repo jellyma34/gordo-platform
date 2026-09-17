@@ -88,9 +88,9 @@ function rowHasRegistryIdentity(
   return false;
 }
 
-function isRegistryApartmentRow(
+/** Квартира в инвентаре проекта: есть id/uuid, не служебная строка. Цена не обязательна. */
+function isRegistryApartmentInventoryRow(
   row: string[],
-  headers: string[],
   priceCol: number,
   idCol: number,
   externalUuidCol: number | null,
@@ -99,13 +99,21 @@ function isRegistryApartmentRow(
   if (!rowHasRegistryIdentity(row, idCol, externalUuidCol)) return false;
   const priceLabel = normCell(row[priceCol] ?? "");
   if (priceLabel.includes("стоим") && priceLabel.includes("квартир")) return false;
+  return true;
+}
+
+/** Строка с валидной стоимостью — только для пула выручки (доля). */
+function registryApartmentPriceRub(row: string[], priceCol: number): number {
   const n = parseRuNumber(row[priceCol]);
-  return Number.isFinite(n) && n > 0;
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 export type ApartmentsCsvRevenuePool = {
   totalRevenue: number;
-  /** Валидные квартиры в реестре CSV (с id/uuid и стоимостью > 0). */
+  /**
+   * Число квартир в реестре CSV (с id/uuid).
+   * Без требования стоимости > 0: квартира без цены всё ещё входит в инвентарь проекта.
+   */
   totalCount: number;
   priceColumnIndex: number | null;
   priceColumnLabel: string | null;
@@ -113,7 +121,8 @@ export type ApartmentsCsvRevenuePool = {
 };
 
 /**
- * Сумма «Стоимость квартир, ₽» по всем строкам реестра (знаменатель доли выручки).
+ * Сумма «Стоимость квартир, ₽» по всем строкам реестра (знаменатель доли выручки)
+ * и inventory `totalCount` по всем квартирам с id/uuid.
  */
 export function sumApartmentsCsvTotalRevenue(headers: string[], rows: string[][]): ApartmentsCsvRevenuePool {
   const priceCol = findApartmentRegistryPriceColumnIndex(headers);
@@ -134,9 +143,9 @@ export function sumApartmentsCsvTotalRevenue(headers: string[], rows: string[][]
   let totalRevenue = 0;
   let totalCount = 0;
   for (const row of rows) {
-    if (!isRegistryApartmentRow(row, headers, priceCol, idCol, externalUuidCol)) continue;
+    if (!isRegistryApartmentInventoryRow(row, priceCol, idCol, externalUuidCol)) continue;
     totalCount++;
-    totalRevenue += parseRuNumber(row[priceCol]);
+    totalRevenue += registryApartmentPriceRub(row, priceCol);
   }
 
   console.log("[apartments rows parsed]", totalCount);
